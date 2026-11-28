@@ -12,6 +12,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Button
 import android.widget.EditText
+import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -94,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         accumulatedSpeech.clear()
         tvRecognized.text = "جاري الاستماع لتلاوتك..."
         isListening = true
+        tvAyahs.visibility = View.INVISIBLE
         btnRecord.text = "إيقاف التسميع وتقييم النتيجة"
 
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
@@ -132,6 +134,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopRecitationAndEvaluate() {
         isListening = false
+        tvAyahs.visibility = View.VISIBLE
         speechRecognizer?.stopListening()
         speechRecognizer?.destroy()
         btnRecord.text = "ابدأ التسميع عبر الميكروفون"
