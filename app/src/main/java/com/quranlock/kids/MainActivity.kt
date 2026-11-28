@@ -152,6 +152,18 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 100) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startRecitation()
+            } else {
+                tvRecognized.visibility = View.VISIBLE
+                tvRecognized.text = "إذن الميكروفون مرفوض، فعّله من إعدادات التطبيق"
+            }
+        }
+    }
+
     private fun startRecitation() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 100)
@@ -211,6 +223,7 @@ class MainActivity : AppCompatActivity() {
                         currentPartial = ""
                     }
                     if (!isListening) return
+                    if (accumulatedSpeech.isEmpty()) tvRecognized.text = "خطأ رقم $error"
                     when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                             tvRecognized.text = "إذن الميكروفون غير مفعّل"
@@ -230,8 +243,12 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                override fun onReadyForSpeech(params: Bundle?) {}
-                override fun onBeginningOfSpeech() {}
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (accumulatedSpeech.isEmpty() && currentPartial.isEmpty()) tvRecognized.text = "الميكروفون يعمل"
+                }
+                override fun onBeginningOfSpeech() {
+                    tvRecognized.text = "تم سماع صوتك"
+                }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
