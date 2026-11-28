@@ -21,7 +21,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import android.app.Activity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
@@ -51,6 +53,27 @@ class MainActivity : AppCompatActivity() {
     private var languageIndex = 0
     private var useGoogleService = true
     private var voskEngine: VoskEngine? = null
+
+    // نافذة الاستماع الرسمية من Google (نفس آلية الإدخال الصوتي في التطبيقات)
+    private val dialogLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (!isListening) return@registerForActivityResult
+        when (result.resultCode) {
+            Activity.RESULT_OK -> {
+                val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                if (!matches.isNullOrEmpty()) {
+                    accumulatedSpeech.append(" ").append(matches[0])
+                    tvRecognized.text = accumulatedSpeech.toString().trim()
+                    updateRevealFromSpeech(accumulatedSpeech.toString())
+                }
+                val expected = dailyAyahs.joinToString(" ") { it.text }
+                val accuracy = RecitationEvaluator.calculateAccuracyPercentage(expected, accumulatedSpeech.toString())
+                if (accuracy >= 90.0) stopRecitationAndEvaluate() else launchDialog()
+            }
+            Activity.RESULT_CANCELED -> stopRecitationAndEvaluate()
+            else -> startVosk()
+        }
+    }
+    private var dialogMode = false
     private var usingVosk = false
 
     // عدد الآيات المعروضة نصاً (من بداية الورد)، والباقي يظهر رقمه فقط
@@ -264,7 +287,7 @@ class MainActivity : AppCompatActivity() {
                                 recreateRecognizer()
                                 restartListening(300L)
                             } else if (languageIndex >= languageCandidates.size) {
-                                startVosk()
+                                startDialogFallback()
                             } else {
                                 recreateRecognizer()
                                 restartListening(300L)
@@ -298,6 +321,29 @@ class MainActivity : AppCompatActivity() {
         true
     } catch (e: Exception) {
         false
+    }
+
+    private fun startDialogFallback() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        handler.removeCallbacksAndMessages(null)
+        dialogMode = true
+        accumulatedSpeech.clear()
+        currentPartial = ""
+        launchDialog()
+    }
+
+    private fun launchDialog() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar")
+        }
+        try {
+            dialogLauncher.launch(intent)
+        } catch (e: Exception) {
+            startVosk()
+        }
     }
 
     // محرك داخلي يعمل بدون خدمة Google عندما لا تدعم خدمة الجهاز العربية
