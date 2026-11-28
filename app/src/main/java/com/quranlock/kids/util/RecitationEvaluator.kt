@@ -49,9 +49,9 @@ object RecitationEvaluator {
         for ((index, text) in ayahTexts.withIndex()) {
             expectedPrefix.append(" ").append(text)
             expectedWordsCount = normalizeArabic(expectedPrefix.toString()).split(" ").filter { it.isNotEmpty() }.size
-            if (spokenWords.size < expectedWordsCount * 0.8) break
+            if (spokenWords.size < expectedWordsCount * 0.7) break
             val cut = spokenWords.take(expectedWordsCount).joinToString(" ")
-            if (calculateAccuracyPercentage(expectedPrefix.toString(), cut) >= 80.0) count = index + 1 else break
+            if (calculateAccuracyPercentage(expectedPrefix.toString(), cut) >= 70.0) count = index + 1 else break
         }
         return count
     }

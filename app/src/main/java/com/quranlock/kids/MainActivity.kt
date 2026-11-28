@@ -7,6 +7,8 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -156,30 +158,51 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            tvRecognized.visibility = View.VISIBLE
+            tvRecognized.text = "خدمة التعرف على الصوت غير متوفرة على هذا الجهاز (تطبيق Google)"
+            return
+        }
+
         accumulatedSpeech.clear()
         currentPartial = ""
-        tvRecognized.visibility = View.GONE
+        tvRecognized.visibility = View.VISIBLE
+        tvRecognized.text = ""
         isListening = true
         revealedCount = 0
         renderMushaf()
         btnRecord.text = "إيقاف التسميع وتقييم النتيجة"
 
+        recreateRecognizer()
+        startListeningIntent()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    private fun restartListening(delayMs: Long) {
+        handler.postDelayed({ if (isListening) startListeningIntent() }, delayMs)
+    }
+
+    private fun recreateRecognizer() {
+        speechRecognizer?.destroy()
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onResults(results: Bundle?) {
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     if (!matches.isNullOrEmpty()) {
                         accumulatedSpeech.append(" ").append(matches[0])
+                        tvRecognized.text = accumulatedSpeech.toString().trim()
                         updateRevealFromSpeech(accumulatedSpeech.toString())
                     }
                     currentPartial = ""
-                    if (isListening) startListeningIntent()
+                    if (isListening) restartListening(300L)
                 }
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull() ?: return
                     currentPartial = partial
+                    tvRecognized.text = (accumulatedSpeech.toString() + " " + partial).trim()
                     updateRevealFromSpeech(accumulatedSpeech.toString() + " " + partial)
                 }
                 override fun onError(error: Int) {
@@ -187,7 +210,25 @@ class MainActivity : AppCompatActivity() {
                         accumulatedSpeech.append(" ").append(currentPartial)
                         currentPartial = ""
                     }
-                    if (isListening) startListeningIntent()
+                    if (!isListening) return
+                    when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                            tvRecognized.text = "إذن الميكروفون غير مفعّل"
+                            stopRecitationAndEvaluate()
+                        }
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
+                            tvRecognized.text = "لا يوجد اتصال بالإنترنت للتعرف على الصوت"
+                            restartListening(1000L)
+                        }
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> restartListening(200L)
+                        else -> {
+                            // خطأ في الخدمة أو انشغالها: إعادة إنشاء المستمع
+                            recreateRecognizer()
+                            restartListening(500L)
+                        }
+                    }
                 }
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
@@ -197,7 +238,6 @@ class MainActivity : AppCompatActivity() {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
-        startListeningIntent()
     }
 
     private fun startListeningIntent() {
@@ -211,6 +251,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopRecitationAndEvaluate() {
         isListening = false
+        handler.removeCallbacksAndMessages(null)
         speechRecognizer?.stopListening()
         speechRecognizer?.destroy()
         btnRecord.text = "ابدأ التسميع عبر الميكروفون"
