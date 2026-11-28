@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val expected = dailyAyahs.joinToString(" ") { it.text }
                 val accuracy = RecitationEvaluator.calculateAccuracyPercentage(expected, accumulatedSpeech.toString())
-                if (accuracy >= 90.0) stopRecitationAndEvaluate() else launchDialog()
+                if (accuracy > 50.0) stopRecitationAndEvaluate() else launchDialog()
             }
             Activity.RESULT_CANCELED -> stopRecitationAndEvaluate()
             else -> startVosk()
@@ -408,9 +408,9 @@ class MainActivity : AppCompatActivity() {
         val spokenText = accumulatedSpeech.toString().trim()
         val accuracy = RecitationEvaluator.calculateAccuracyPercentage(expectedText, spokenText)
 
-        tvScore.text = String.format(Locale.US, "نسبة التطابق: %.1f%% (المطلوب 90%%)", accuracy)
+        tvScore.text = String.format(Locale.US, "نسبة التطابق: %.1f%% (المطلوب أكثر من 50%%)", accuracy)
 
-        if (accuracy >= 90.0) {
+        if (accuracy > 50.0) {
             repository.markTodayCompleted()
             Toast.makeText(this, "أحسنت! تم فتح القفل لبقية اليوم", Toast.LENGTH_LONG).show()
             finish()
@@ -418,7 +418,7 @@ class MainActivity : AppCompatActivity() {
             // إظهار الآيات كاملة للمراجعة قبل المحاولة التالية
             revealedCount = totalWords()
             renderMushaf()
-            Toast.makeText(this, "النسبة أقل من 90%، حاول مرة أخرى", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "النسبة 50% أو أقل، حاول مرة أخرى", Toast.LENGTH_LONG).show()
         }
     }
 

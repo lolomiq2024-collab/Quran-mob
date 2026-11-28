@@ -24,7 +24,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="نسبة التطابق: 0.0% (المطلوب 90%)"
+            android:text="نسبة التطابق: 0.0% (المطلوب أكثر من 50%)"
             android:textColor="#0F766E"
             android:textSize="17sp"
             android:textStyle="bold"
