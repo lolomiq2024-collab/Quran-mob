@@ -45,6 +45,8 @@ class MainActivity : AppCompatActivity() {
     private val accumulatedSpeech = StringBuilder()
     private var currentPartial = ""
     private var isListening = false
+    private val languageCandidates = listOf("ar-JO", "ar", "ar-SA", "ar-EG", "ar-AE", "")
+    private var languageIndex = 0
 
     // عدد الآيات المعروضة نصاً (من بداية الورد)، والباقي يظهر رقمه فقط
     private var revealedCount = 0
@@ -176,6 +178,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        languageIndex = 0
         accumulatedSpeech.clear()
         currentPartial = ""
         tvRecognized.visibility = View.VISIBLE
@@ -234,6 +237,17 @@ class MainActivity : AppCompatActivity() {
                             tvRecognized.text = "لا يوجد اتصال بالإنترنت للتعرف على الصوت"
                             restartListening(1000L)
                         }
+                        12, 13 -> {
+                            // اللغة غير مدعومة: تجربة الصيغة التالية للعربية
+                            languageIndex++
+                            if (languageIndex >= languageCandidates.size) {
+                                tvRecognized.text = "اللغة العربية غير مدعومة في خدمة التعرف على الصوت لهذا الجهاز"
+                                stopRecitationAndEvaluate()
+                            } else {
+                                recreateRecognizer()
+                                restartListening(300L)
+                            }
+                        }
                         SpeechRecognizer.ERROR_NO_MATCH,
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> restartListening(200L)
                         else -> {
@@ -260,7 +274,11 @@ class MainActivity : AppCompatActivity() {
     private fun startListeningIntent() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-SA")
+            val lang = languageCandidates[languageIndex]
+            if (lang.isNotEmpty()) {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang)
+            }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
         speechRecognizer?.startListening(intent)
