@@ -306,6 +306,7 @@ class MainActivity : AppCompatActivity() {
         speechRecognizer = null
         handler.removeCallbacksAndMessages(null)
         usingVosk = true
+        tvRecognized.text = "جاري الاتصال لتحميل محرك الصوت..."
         accumulatedSpeech.clear()
         currentPartial = ""
         voskEngine = VoskEngine(
