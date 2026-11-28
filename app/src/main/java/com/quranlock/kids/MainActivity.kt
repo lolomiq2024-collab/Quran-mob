@@ -1,6 +1,7 @@
 package com.quranlock.kids
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -47,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private var isListening = false
     private val languageCandidates = listOf("ar-JO", "ar", "ar-SA", "ar-EG", "ar-AE", "")
     private var languageIndex = 0
+    private var useGoogleService = true
 
     // عدد الآيات المعروضة نصاً (من بداية الورد)، والباقي يظهر رقمه فقط
     private var revealedCount = 0
@@ -179,6 +181,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         languageIndex = 0
+        useGoogleService = isGoogleServiceInstalled()
         accumulatedSpeech.clear()
         currentPartial = ""
         tvRecognized.visibility = View.VISIBLE
@@ -200,7 +203,18 @@ class MainActivity : AppCompatActivity() {
 
     private fun recreateRecognizer() {
         speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+        val recognizer = if (useGoogleService) {
+            SpeechRecognizer.createSpeechRecognizer(
+                this,
+                ComponentName(
+                    "com.google.android.googlequicksearchbox",
+                    "com.google.android.voicesearch.serviceapi.GoogleRecognitionService"
+                )
+            )
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(this)
+        }
+        speechRecognizer = recognizer.apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onResults(results: Bundle?) {
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -240,7 +254,13 @@ class MainActivity : AppCompatActivity() {
                         12, 13 -> {
                             // اللغة غير مدعومة: تجربة الصيغة التالية للعربية
                             languageIndex++
-                            if (languageIndex >= languageCandidates.size) {
+                            if (languageIndex >= languageCandidates.size && useGoogleService) {
+                                // فشلت كل الصيغ مع خدمة Google: تجربة الخدمة الافتراضية للجهاز
+                                useGoogleService = false
+                                languageIndex = 0
+                                recreateRecognizer()
+                                restartListening(300L)
+                            } else if (languageIndex >= languageCandidates.size) {
                                 tvRecognized.text = "اللغة العربية غير مدعومة في خدمة التعرف على الصوت لهذا الجهاز"
                                 stopRecitationAndEvaluate()
                             } else {
@@ -269,6 +289,13 @@ class MainActivity : AppCompatActivity() {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
+    }
+
+    private fun isGoogleServiceInstalled(): Boolean = try {
+        packageManager.getPackageInfo("com.google.android.googlequicksearchbox", 0)
+        true
+    } catch (e: Exception) {
+        false
     }
 
     private fun startListeningIntent() {
