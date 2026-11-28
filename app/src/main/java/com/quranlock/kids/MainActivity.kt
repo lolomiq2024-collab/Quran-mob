@@ -30,6 +30,7 @@ import com.quranlock.kids.data.AyahItem
 import com.quranlock.kids.data.QuranRepository
 import com.quranlock.kids.service.LockService
 import com.quranlock.kids.util.RecitationEvaluator
+import com.quranlock.kids.util.VoskEngine
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -49,6 +50,8 @@ class MainActivity : AppCompatActivity() {
     private val languageCandidates = listOf("ar-JO", "ar", "ar-SA", "ar-EG", "ar-AE", "")
     private var languageIndex = 0
     private var useGoogleService = true
+    private var voskEngine: VoskEngine? = null
+    private var usingVosk = false
 
     // عدد الآيات المعروضة نصاً (من بداية الورد)، والباقي يظهر رقمه فقط
     private var revealedCount = 0
@@ -174,13 +177,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            tvRecognized.visibility = View.VISIBLE
-            tvRecognized.text = "خدمة التعرف على الصوت غير متوفرة على هذا الجهاز (تطبيق Google)"
-            return
-        }
-
         languageIndex = 0
+        usingVosk = false
         useGoogleService = isGoogleServiceInstalled()
         accumulatedSpeech.clear()
         currentPartial = ""
@@ -190,6 +188,11 @@ class MainActivity : AppCompatActivity() {
         revealedCount = 0
         renderMushaf()
         btnRecord.text = "إيقاف التسميع وتقييم النتيجة"
+
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            startVosk()
+            return
+        }
 
         recreateRecognizer()
         startListeningIntent()
@@ -261,8 +264,7 @@ class MainActivity : AppCompatActivity() {
                                 recreateRecognizer()
                                 restartListening(300L)
                             } else if (languageIndex >= languageCandidates.size) {
-                                tvRecognized.text = "اللغة العربية غير مدعومة في خدمة التعرف على الصوت لهذا الجهاز"
-                                stopRecitationAndEvaluate()
+                                startVosk()
                             } else {
                                 recreateRecognizer()
                                 restartListening(300L)
@@ -298,6 +300,25 @@ class MainActivity : AppCompatActivity() {
         false
     }
 
+    // محرك داخلي يعمل بدون خدمة Google عندما لا تدعم خدمة الجهاز العربية
+    private fun startVosk() {
+        speechRecognizer?.destroy()
+        speechRecognizer = null
+        handler.removeCallbacksAndMessages(null)
+        usingVosk = true
+        accumulatedSpeech.clear()
+        currentPartial = ""
+        voskEngine = VoskEngine(
+            this,
+            onStatus = { msg -> tvRecognized.text = msg },
+            onText = { text ->
+                currentPartial = text
+                tvRecognized.text = text
+                updateRevealFromSpeech(text)
+            }
+        ).also { it.start() }
+    }
+
     private fun startListeningIntent() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -314,6 +335,13 @@ class MainActivity : AppCompatActivity() {
     private fun stopRecitationAndEvaluate() {
         isListening = false
         handler.removeCallbacksAndMessages(null)
+        voskEngine?.stop()
+        voskEngine = null
+        if (usingVosk) {
+            accumulatedSpeech.clear()
+            accumulatedSpeech.append(currentPartial)
+            currentPartial = ""
+        }
         speechRecognizer?.stopListening()
         speechRecognizer?.destroy()
         btnRecord.text = "ابدأ التسميع عبر الميكروفون"
