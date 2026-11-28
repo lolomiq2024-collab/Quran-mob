@@ -435,6 +435,34 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "الرمز غير صحيح", Toast.LENGTH_SHORT).show()
                 }
             }
+            .setNeutralButton("تغيير الرمز") { _, _ -> showChangePinDialog() }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showChangePinDialog() {
+        val oldPin = EditText(this).apply { hint = "الرمز الحالي" }
+        val newPin = EditText(this).apply { hint = "الرمز الجديد (4 أرقام على الأقل)" }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(oldPin)
+            addView(newPin)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تغيير رمز الوالدين")
+            .setView(box)
+            .setPositiveButton("حفظ") { _, _ ->
+                val fresh = newPin.text.toString()
+                if (oldPin.text.toString() != repository.getParentPin()) {
+                    Toast.makeText(this, "الرمز الحالي غير صحيح", Toast.LENGTH_SHORT).show()
+                } else if (fresh.length < 4) {
+                    Toast.makeText(this, "الرمز الجديد قصير", Toast.LENGTH_SHORT).show()
+                } else {
+                    repository.setParentPin(fresh)
+                    Toast.makeText(this, "تم تغيير الرمز", Toast.LENGTH_SHORT).show()
+                }
+            }
             .setNegativeButton("إلغاء", null)
             .show()
     }
@@ -443,7 +471,14 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
             val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
             startActivity(intent)
+        } else if (!isAccessibilityEnabled()) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return enabled.contains("$packageName/")
     }
 
     private fun startLockService() {
