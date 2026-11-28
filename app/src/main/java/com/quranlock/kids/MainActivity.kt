@@ -3,6 +3,7 @@ package com.quranlock.kids
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,9 +11,11 @@ import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
-import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -29,8 +32,7 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var repository: QuranRepository
-    private lateinit var tvHeader: TextView
-    private lateinit var tvAyahs: TextView
+    private lateinit var ayahContainer: LinearLayout
     private lateinit var tvRecognized: TextView
     private lateinit var tvScore: TextView
     private lateinit var btnRecord: Button
@@ -39,15 +41,18 @@ class MainActivity : AppCompatActivity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private var dailyAyahs: List<AyahItem> = emptyList()
     private val accumulatedSpeech = StringBuilder()
+    private var currentPartial = ""
     private var isListening = false
+
+    // عدد الآيات المعروضة نصاً (من بداية الورد)، والباقي يظهر رقمه فقط
+    private var revealedCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         repository = QuranRepository(this)
-        tvHeader = findViewById(R.id.tvHeader)
-        tvAyahs = findViewById(R.id.tvAyahs)
+        ayahContainer = findViewById(R.id.ayahContainer)
         tvRecognized = findViewById(R.id.tvRecognized)
         tvScore = findViewById(R.id.tvScore)
         btnRecord = findViewById(R.id.btnRecord)
@@ -79,11 +84,70 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadDailyWird() {
         dailyAyahs = repository.getDailyTenAyahs()
+        revealedCount = dailyAyahs.size
+        renderMushaf()
+    }
+
+    private fun toArabicDigits(n: Int): String =
+        n.toString().map { '٠' + (it - '0') }.joinToString("")
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    // عرض الصفحة بشكل المصحف: اسم السورة ثم البسملة ثم الآيات مع أرقامها
+    private fun renderMushaf() {
+        ayahContainer.removeAllViews()
         if (dailyAyahs.isEmpty()) return
-        val first = dailyAyahs.first()
-        val last = dailyAyahs.last()
-        tvHeader.text = "ورد اليوم: سورة ${first.surah} (آية ${first.ayah} إلى ${last.ayah})"
-        tvAyahs.text = dailyAyahs.joinToString("\n") { "﴿${it.text}﴾ (${it.ayah})" }
+
+        var index = 0
+        while (index < dailyAyahs.size) {
+            val surah = dailyAyahs[index].surah
+            val groupStart = index
+            while (index < dailyAyahs.size && dailyAyahs[index].surah == surah) index++
+
+            ayahContainer.addView(TextView(this).apply {
+                text = "سورة $surah"
+                textSize = 22f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(0xFF1B4332.toInt())
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.banner_bg)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            })
+
+            if (dailyAyahs[groupStart].ayah == 1) {
+                ayahContainer.addView(TextView(this).apply {
+                    text = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+                    textSize = 22f
+                    setTextColor(0xFF111827.toInt())
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(14), 0, dp(6))
+                })
+            }
+
+            val sb = StringBuilder()
+            for (i in groupStart until index) {
+                val item = dailyAyahs[i]
+                if (i < revealedCount) sb.append(item.text).append(" ")
+                sb.append("﴿").append(toArabicDigits(item.ayah)).append("﴾  ")
+            }
+            ayahContainer.addView(TextView(this).apply {
+                text = sb.toString().trim()
+                textSize = 22f
+                setTextColor(0xFF111827.toInt())
+                setLineSpacing(dp(10).toFloat(), 1f)
+                gravity = Gravity.START
+                textDirection = View.TEXT_DIRECTION_RTL
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
+    }
+
+    private fun updateRevealFromSpeech(spoken: String) {
+        val recited = RecitationEvaluator.countRecitedAyahs(dailyAyahs.map { it.text }, spoken)
+        if (recited > revealedCount) {
+            revealedCount = recited
+            renderMushaf()
+        }
     }
 
     private fun startRecitation() {
@@ -93,9 +157,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         accumulatedSpeech.clear()
-        tvRecognized.text = "جاري الاستماع لتلاوتك..."
+        currentPartial = ""
+        tvRecognized.visibility = View.GONE
         isListening = true
-        tvAyahs.visibility = View.INVISIBLE
+        revealedCount = 0
+        renderMushaf()
         btnRecord.text = "إيقاف التسميع وتقييم النتيجة"
 
         speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
@@ -104,11 +170,23 @@ class MainActivity : AppCompatActivity() {
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     if (!matches.isNullOrEmpty()) {
                         accumulatedSpeech.append(" ").append(matches[0])
-                        tvRecognized.text = "ما تم سماعه:\n${accumulatedSpeech.toString().trim()}"
+                        updateRevealFromSpeech(accumulatedSpeech.toString())
                     }
+                    currentPartial = ""
                     if (isListening) startListeningIntent()
                 }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull() ?: return
+                    currentPartial = partial
+                    updateRevealFromSpeech(accumulatedSpeech.toString() + " " + partial)
+                }
                 override fun onError(error: Int) {
+                    if (currentPartial.isNotEmpty()) {
+                        accumulatedSpeech.append(" ").append(currentPartial)
+                        currentPartial = ""
+                    }
                     if (isListening) startListeningIntent()
                 }
                 override fun onReadyForSpeech(params: Bundle?) {}
@@ -116,7 +194,6 @@ class MainActivity : AppCompatActivity() {
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
@@ -134,10 +211,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun stopRecitationAndEvaluate() {
         isListening = false
-        tvAyahs.visibility = View.VISIBLE
         speechRecognizer?.stopListening()
         speechRecognizer?.destroy()
         btnRecord.text = "ابدأ التسميع عبر الميكروفون"
+
+        if (currentPartial.isNotEmpty()) {
+            accumulatedSpeech.append(" ").append(currentPartial)
+            currentPartial = ""
+        }
 
         val expectedText = dailyAyahs.joinToString(" ") { it.text }
         val spokenText = accumulatedSpeech.toString().trim()
@@ -150,12 +231,15 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "أحسنت! تم فتح القفل لبقية اليوم", Toast.LENGTH_LONG).show()
             finish()
         } else {
-            Toast.makeText(this, "النسبة أقل من 90%، حاول مرة أخرى بهدوء ووضوح", Toast.LENGTH_LONG).show()
+            // إظهار الآيات كاملة للمراجعة قبل المحاولة التالية
+            revealedCount = dailyAyahs.size
+            renderMushaf()
+            Toast.makeText(this, "النسبة أقل من 90%، حاول مرة أخرى", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun showParentOverrideDialog() {
-        val input = EditText(this).apply { hint = "أدخل رمز الوالدين (الافتراضي 1234)" }
+        val input = EditText(this).apply { hint = "رمز الوالدين" }
         AlertDialog.Builder(this)
             .setTitle("دخول الوالدين")
             .setView(input)

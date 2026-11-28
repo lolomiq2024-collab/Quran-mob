@@ -39,6 +39,23 @@ object RecitationEvaluator {
         return max(0.0, min(100.0, similarity))
     }
 
+    // عدد الآيات المتتالية من بداية الورد التي تمت تلاوتها بشكل صحيح (للإظهار التدريجي)
+    fun countRecitedAyahs(ayahTexts: List<String>, spokenText: String): Int {
+        val spokenWords = normalizeArabic(spokenText).split(" ").filter { it.isNotEmpty() }
+        if (spokenWords.isEmpty()) return 0
+        var count = 0
+        var expectedWordsCount = 0
+        val expectedPrefix = StringBuilder()
+        for ((index, text) in ayahTexts.withIndex()) {
+            expectedPrefix.append(" ").append(text)
+            expectedWordsCount = normalizeArabic(expectedPrefix.toString()).split(" ").filter { it.isNotEmpty() }.size
+            if (spokenWords.size < expectedWordsCount * 0.8) break
+            val cut = spokenWords.take(expectedWordsCount).joinToString(" ")
+            if (calculateAccuracyPercentage(expectedPrefix.toString(), cut) >= 80.0) count = index + 1 else break
+        }
+        return count
+    }
+
     private fun levenshteinWords(a: List<String>, b: List<String>): Int {
         val dp = Array(a.size + 1) { IntArray(b.size + 1) }
         for (i in 0..a.size) dp[i][0] = i
