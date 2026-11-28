@@ -56,6 +56,39 @@ object RecitationEvaluator {
         return count
     }
 
+    // عدد الكلمات المتتابعة من بداية الورد التي نُطقت (مع السماح بتجاوز كلمة أو كلمتين)
+    fun countRecitedWords(expectedWords: List<String>, spokenText: String): Int {
+        val expected = expectedWords.map { normalizeArabic(it) }
+        val spoken = normalizeArabic(spokenText).split(" ").filter { it.isNotEmpty() }
+        var pointer = 0
+        for (word in spoken) {
+            if (pointer >= expected.size) break
+            val limit = min(pointer + 2, expected.size - 1)
+            for (k in pointer..limit) {
+                if (similarWords(word, expected[k])) {
+                    pointer = k + 1
+                    break
+                }
+            }
+        }
+        return pointer
+    }
+
+    private fun similarWords(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (a.isEmpty() || b.isEmpty()) return false
+        val longest = max(a.length, b.length)
+        if (longest < 3) return false
+        val dp = Array(a.length + 1) { IntArray(b.length + 1) }
+        for (i in 0..a.length) dp[i][0] = i
+        for (j in 0..b.length) dp[0][j] = j
+        for (i in 1..a.length) for (j in 1..b.length) {
+            val cost = if (a[i - 1] == b[j - 1]) 0 else 1
+            dp[i][j] = min(min(dp[i - 1][j] + 1, dp[i][j - 1] + 1), dp[i - 1][j - 1] + cost)
+        }
+        return (longest - dp[a.length][b.length]).toDouble() / longest >= 0.7
+    }
+
     private fun levenshteinWords(a: List<String>, b: List<String>): Int {
         val dp = Array(a.size + 1) { IntArray(b.size + 1) }
         for (i in 0..a.size) dp[i][0] = i

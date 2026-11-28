@@ -76,8 +76,10 @@ class MainActivity : AppCompatActivity() {
     private var dialogMode = false
     private var usingVosk = false
 
-    // عدد الآيات المعروضة نصاً (من بداية الورد)، والباقي يظهر رقمه فقط
+    // عدد الكلمات المعروضة (من بداية الورد)، والباقي يظهر أرقام آياته فقط
     private var revealedCount = 0
+    private fun totalWords(): Int = dailyAyahs.sumOf { wordsOf(it.text).size }
+    private fun wordsOf(text: String): List<String> = text.split(" ").filter { it.isNotEmpty() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,7 +118,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadDailyWird() {
         dailyAyahs = repository.getDailyTenAyahs()
-        revealedCount = dailyAyahs.size
+        revealedCount = totalWords()
         renderMushaf()
     }
 
@@ -157,9 +159,13 @@ class MainActivity : AppCompatActivity() {
             }
 
             val sb = StringBuilder()
+            var wordIndex = dailyAyahs.take(groupStart).sumOf { wordsOf(it.text).size }
             for (i in groupStart until index) {
                 val item = dailyAyahs[i]
-                if (i < revealedCount) sb.append(item.text).append(" ")
+                for (w in wordsOf(item.text)) {
+                    if (wordIndex < revealedCount) sb.append(w).append(" ")
+                    wordIndex++
+                }
                 sb.append("﴿").append(toArabicDigits(item.ayah)).append("﴾  ")
             }
             ayahContainer.addView(TextView(this).apply {
@@ -175,7 +181,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateRevealFromSpeech(spoken: String) {
-        val recited = RecitationEvaluator.countRecitedAyahs(dailyAyahs.map { it.text }, spoken)
+        val recited = RecitationEvaluator.countRecitedWords(dailyAyahs.flatMap { wordsOf(it.text) }, spoken)
         if (recited > revealedCount) {
             revealedCount = recited
             renderMushaf()
@@ -410,7 +416,7 @@ class MainActivity : AppCompatActivity() {
             finish()
         } else {
             // إظهار الآيات كاملة للمراجعة قبل المحاولة التالية
-            revealedCount = dailyAyahs.size
+            revealedCount = totalWords()
             renderMushaf()
             Toast.makeText(this, "النسبة أقل من 90%، حاول مرة أخرى", Toast.LENGTH_LONG).show()
         }
